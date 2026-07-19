@@ -1,0 +1,68 @@
+# ── Python ────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg
+*.egg-info/
+dist/
+build/
+*.spec
+
+# ── Virtual Environments ───────────────────────────────────────
+.venv/
+venv/
+env/
+ENV/
+.env/
+
+# ── Environment Variables / Secrets ───────────────────────────
+.env
+*.env
+.env.*
+
+# ── Streamlit ─────────────────────────────────────────────────
+.streamlit/secrets.toml
+
+# ── Jupyter Notebooks ─────────────────────────────────────────
+.ipynb_checkpoints/
+*.ipynb
+
+# ── Model Checkpoints & Large Outputs ─────────────────────────
+outputs/models/
+outputs/predictions/
+outputs/graphs/
+*.pkl
+*.h5
+*.pt
+*.pth
+*.onnx
+*.joblib
+
+# ── Data Files (keep datasets/ tracked via Git LFS if needed) ─
+# datasets/*.csv   # uncomment to ignore raw CSVs
+
+# ── OS / Editor Noise ─────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+.idea/
+.vscode/
+*.code-workspace
+
+# ── Logs ──────────────────────────────────────────────────────
+*.log
+logs/
+
+# ── Coverage & Testing ────────────────────────────────────────
+.coverage
+htmlcov/
+.pytest_cache/
+.tox/
+
+# ── Distribution / Packaging ──────────────────────────────────
+*.tar.gz
+*.zip
+*.whl
