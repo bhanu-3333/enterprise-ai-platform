@@ -39,8 +39,9 @@ outputs/graphs/
 *.onnx
 *.joblib
 
-# ── Data Files (keep datasets/ tracked via Git LFS if needed) ─
-# datasets/*.csv   # uncomment to ignore raw CSVs
+# ── Data Files (large files excluded from git) ─────────────────
+Enterprise_AI_Platform/datasets/creditcard.csv
+# datasets/*.csv   # uncomment to ignore ALL raw CSVs
 
 # ── OS / Editor Noise ─────────────────────────────────────────
 .DS_Store
