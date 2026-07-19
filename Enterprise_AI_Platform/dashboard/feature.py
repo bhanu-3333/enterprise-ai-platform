@@ -332,17 +332,30 @@ def render() -> None:
     with tab3:
         render_section_title("SMOTE Oversampling Configuration")
         
-        # Set default target selection based on dataset
-        if dataset_key == "creditcard":
-            default_target = "Class"
-        else:
-            default_target = "None"
-            
-        target_candidates = ["None"] + list(df.columns)
-        try:
-            default_idx = target_candidates.index(default_target)
-        except ValueError:
-            default_idx = 0
+        # Determine valid classification targets for SMOTE
+        def get_valid_targets(df: pd.DataFrame) -> list:
+            """Return columns suitable for SMOTE balancing.
+            Excludes numeric columns even if they have low cardinality.
+            Relies on is_valid_classification_target for class count checks.
+            """
+            valid = []
+            for col in df.columns:
+                series = df[col]
+                # Exclude numeric dtypes (int, float) as they are not categorical labels
+                if np.issubdtype(series.dtype, np.number):
+                    continue
+                is_valid, _ = is_valid_classification_target(series)
+                if is_valid:
+                    valid.append(col)
+            return valid
+        
+        valid_targets = get_valid_targets(df)
+        # Default target for creditcard dataset if valid
+        default_target = "Class" if dataset_key == "creditcard" and "Class" in valid_targets else "None"
+        # Include "None" option
+        target_candidates = ["None"] + valid_targets
+        # Determine default index
+        default_idx = target_candidates.index(default_target) if default_target in target_candidates else 0
             
         target = st.selectbox("Select target column for SMOTE (optional)", options=target_candidates, index=default_idx)
         
