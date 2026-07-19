@@ -85,9 +85,13 @@ def _train_prophet(df: pd.DataFrame):
     if Prophet is None:
         st.warning("Prophet not installed; skipping Prophet model.")
         return None
-    model = Prophet(yearly_seasonality=True, weekly_seasonality=False, daily_seasonality=False)
-    model.fit(df)
-    return model
+    try:
+        model = Prophet(yearly_seasonality=True, weekly_seasonality=False, daily_seasonality=False)
+        model.fit(df)
+        return model
+    except Exception as e:
+        logger.error(f"Prophet training failed: {str(e)}")
+        return None
 
 def _forecast_arima(model_tuple, periods: int):
     if model_tuple is None:
