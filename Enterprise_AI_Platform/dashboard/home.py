@@ -152,9 +152,9 @@ def _dataset_status() -> None:
     """Compact cards for the four default datasets."""
     st.markdown("## Connected Data Sources")
     ds_names = [
-        ("Mall Customers", "Customer Intelligence"),
+        ("Mall Customer Segmentation", "Customer Intelligence"),
         ("Amazon Reviews", "NLP Intelligence"),
-        ("Credit Card Fraud", "Risk Intelligence"),
+        ("Credit Card Fraud Detection", "Risk Intelligence"),
         ("Superstore Sales", "Sales Intelligence"),
     ]
     cols = st.columns(4)
