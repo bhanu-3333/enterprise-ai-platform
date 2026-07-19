@@ -1,17 +1,46 @@
-streamlit>=1.30.0
-pandas>=2.0.0
-numpy>=1.24.0
-scikit-learn>=1.2.0
-matplotlib>=3.7.0
-plotly>=5.15.0
-statsmodels>=0.14.0
-prophet>=1.1.0
-torch>=2.0.0
-nltk>=3.8.0
-gensim>=4.3.0
-spacy>=3.6.0
-wordcloud>=1.9.0
-imbalanced-learn>=0.10.0
-umap-learn>=0.5.0
-pmdarima>=2.0.0
+# ================================================================
+# Enterprise AI Platform — Streamlit Community Cloud Deployment
+# Target: Python 3.11 | CPU-only (no CUDA)
+# ================================================================
 
+# ── PyTorch CPU-only wheel index ─────────────────────────────────
+# Prevents pip from pulling the 2GB+ CUDA wheel on Linux runners.
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+# ── Core Framework ───────────────────────────────────────────────
+streamlit==1.35.0
+
+# ── Numerical Core ───────────────────────────────────────────────
+# numpy 1.26.x is the last 1.x series — required ceiling for numba/gensim.
+numpy==1.26.4
+scipy==1.12.0
+pandas==2.1.4
+
+# ── Machine Learning ─────────────────────────────────────────────
+scikit-learn==1.4.2
+imbalanced-learn==0.12.3
+
+# ── Deep Learning — CPU-only build ───────────────────────────────
+# +cpu suffix selects the CPU wheel from the PyTorch whl index above.
+torch==2.2.2+cpu
+
+# ── NLP ──────────────────────────────────────────────────────────
+nltk==3.8.1
+gensim==4.3.2
+wordcloud==1.9.3
+
+# ── Dimensionality Reduction — umap-learn dependency chain ───────
+# llvmlite and numba must be pinned together; numba 0.59.x requires
+# llvmlite 0.42.x and numpy < 2.0. umap-learn 0.5.6 requires numba >= 0.57.
+llvmlite==0.42.0
+numba==0.59.1
+umap-learn==0.5.6
+
+# ── Statistics & Time-Series Forecasting ─────────────────────────
+statsmodels==0.14.2
+pmdarima==2.0.4
+prophet==1.1.5
+
+# ── Visualization ────────────────────────────────────────────────
+matplotlib==3.8.4
+plotly==5.22.0
