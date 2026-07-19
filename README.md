@@ -4,7 +4,6 @@ A premium, production-grade SaaS-style Business Intelligence (BI) and Machine Le
 
 ---
 
-
 ## 📋 Problem & Solution
 
 ### The Problem
@@ -66,14 +65,14 @@ The platform consists of a unified Home overview and six core operational module
 graph TD
     A[Raw Datasets] --> B(Dataset Loader & Validation)
     B --> C{Module Selector}
-    
+
     C -->|Module A| D[NumPy Perceptron / MLP Classifier]
     C -->|Module B| E[NLP POS / NER / Embeddings / Sentiment LR]
     C -->|Module C| F[PyTorch LSTM / GRU / Isolation Forest]
     C -->|Module D| G[Clustering KMeans / DBSCAN + PCA / UMAP]
     C -->|Module E| H[Preprocessors Scale / Encode / SMOTE Pipeline]
     C -->|Module F| I[Forecasting ARIMA / Prophet Engine]
-    
+
     D --> J[Streamlit Premium Visual Dashboard]
     E --> J
     F --> J
@@ -112,6 +111,7 @@ The workspace maps four real datasets located in the `datasets/` folder:
 
 3. **Credit Card Transactions (`creditcard.csv`)**
    - *Description*: Highly imbalanced transactional vectors labeled as standard or fraudulent.
+   - *Note*: File excluded from git (143 MB). Download from [Kaggle](https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud) and place in `datasets/`.
    - *Used by*: Module C (Risk Mitigation Matrix).
 
 4. **Superstore Sales (`Sample - Superstore.csv`)**
@@ -161,7 +161,7 @@ Enterprise_AI_Platform/
 ├── datasets/                   # Storage folder for CSV datasets
 │   ├── Mall_Customers.csv
 │   ├── amazon_reviews.csv
-│   ├── creditcard.csv
+│   ├── creditcard.csv          # Not tracked in git (143 MB — download separately)
 │   └── Sample - Superstore.csv
 │
 ├── outputs/                    # Local storage folder for checkpoints and metrics
@@ -205,6 +205,10 @@ Enterprise_AI_Platform/
    pip install -r requirements.txt
    ```
 
+5. **Download the Credit Card Dataset**
+   - Download `creditcard.csv` from [Kaggle](https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud)
+   - Place it in `Enterprise_AI_Platform/datasets/`
+
 ---
 
 ## 🚀 How to Run
@@ -247,9 +251,3 @@ Open your browser and navigate to the local address displayed in the terminal co
 
 ### 📈 Sales Forecasting — ARIMA / Prophet
 ![Sales Forecasting](Enterprise_AI_Platform/assets/sales-forcasting.png)
-
----
-
-#   e n t e r p r i s e - a i - p l a t f o r m 
- 
- 
