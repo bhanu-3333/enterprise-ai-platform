@@ -103,6 +103,8 @@ class EmbeddingWorkspace:
                             c_id = word_to_id[c_word]
                             co_occurrence[w_id, c_id] += 1.0
 
+            # Convert to CSR matrix for efficient operations
+            co_occurrence = co_occurrence.tocsr()
             # Log‑transform to dampen high frequencies
             co_occurrence.data = np.log1p(co_occurrence.data)
 
