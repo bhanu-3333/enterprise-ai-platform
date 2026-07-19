@@ -8,7 +8,7 @@
 --extra-index-url https://download.pytorch.org/whl/cpu
 
 # ── Core Framework ───────────────────────────────────────────────
-streamlit==1.35.0
+streamlit==1.38.0
 
 # ── Numerical Core ───────────────────────────────────────────────
 # numpy 1.26.x is the last 1.x series — required ceiling for numba/gensim.
