@@ -36,11 +36,31 @@ def render() -> None:
 
         st.markdown(render_status_badge("✓ Dataset Loaded", "success"), unsafe_allow_html=True)
 
-        # Flexibly find columns
-        text_cols = [c for c in df.columns if any(x in c.lower() for x in ["text", "body", "review", "comment", "content"])]
-        rating_cols = [c for c in df.columns if any(x in c.lower() for x in ["rating", "score", "overall", "star"])]
+        # Robust text column selection (preferring reviews.text or other actual text content over dates/metadata)
+        text_col = None
+        preferred_text = ["reviews.text", "review_text", "text", "body", "comment", "content", "review"]
+        for pref in preferred_text:
+            for col in df.columns:
+                if col.lower() == pref:
+                    text_col = col
+                    break
+            if text_col:
+                break
+        
+        if not text_col:
+            candidates = []
+            for col in df.columns:
+                col_lower = col.lower()
+                if any(x in col_lower for x in ["text", "body", "comment", "content", "review"]):
+                    if not any(x in col_lower for x in ["date", "recommend", "helpful", "rating", "url", "user", "id", "asin", "color", "price", "size"]):
+                        candidates.append(col)
+            if candidates:
+                text_col = candidates[0]
+            else:
+                text_cols = [c for c in df.columns if any(x in c.lower() for x in ["text", "body", "review", "comment", "content"])]
+                text_col = text_cols[0] if text_cols else df.columns[0]
 
-        text_col = text_cols[0] if text_cols else df.columns[0]
+        rating_cols = [c for c in df.columns if any(x in c.lower() for x in ["rating", "score", "overall", "star"])]
         rating_col = rating_cols[0] if rating_cols else (df.columns[1] if len(df.columns) > 1 else None)
 
         # Let user inspect dataset
@@ -58,7 +78,7 @@ def render() -> None:
 
         # Limit rows for fast training
         st.sidebar.subheader("⚙️ NLP Training Controls")
-        sample_size = st.sidebar.slider("Training Sample Size:", min_value=50, max_value=2000, value=300, step=50)
+        sample_size = st.sidebar.slider("Training Sample Size:", min_value=50, max_value=12000, value=10000, step=500)
 
         df_sample = df_clean.head(sample_size)
         corpus = df_sample[text_col].astype(str).tolist()
@@ -68,39 +88,64 @@ def render() -> None:
         preprocessor = TextPreprocessor()
         ner = NamedEntityRecognizer()
 
-        # Tokenize corpus for word models
-        with st.spinner("Tokenizing corpus and cleaning reviews..."):
-            tokenized_corpus = [preprocessor.preprocess_pipeline(text) for text in corpus]
-
-        # 1. Train models in session state if not trained or if sample size changed
+        # 1. Train models and cache tokenization in session state to prevent slow recalculation on every render
         state_key = f"nlp_workspace_{sample_size}"
         if state_key not in st.session_state:
-            with st.spinner("Training Embeddings and Sentiment Models..."):
+            with st.spinner("Tokenizing corpus and training models..."):
+                tokenized_corpus = [preprocessor.preprocess_pipeline(text) for text in corpus]
+                
                 workspace = EmbeddingWorkspace()
                 # TF-IDF
                 workspace.fit_tfidf(corpus)
                 # Word2Vec
                 workspace.fit_word2vec(tokenized_corpus)
-                # GloVe-Alt
-                workspace.fit_glove_alternative(tokenized_corpus)
+                # GloVe-Alt (use default sample_size=10000, min_count=2)
+                workspace.fit_glove_alternative(tokenized_corpus, sample_size=sample_size, min_count=2)
 
                 # Sentiment Model
                 sentiment_model = SentimentAnalyzer()
                 sentiment_model.fit(corpus, ratings)
 
+                # Store metrics for UI
                 st.session_state[state_key] = {
                     "workspace": workspace,
-                    "sentiment": sentiment_model
+                    "sentiment": sentiment_model,
+                    "tokenized_corpus": tokenized_corpus,
+                    "metrics": {
+                        "reviews_processed": len(tokenized_corpus),
+                        "vocab_size": getattr(workspace, "_glove_vocab_size", 0),
+                        "embedding_dim": 100
+                    }
                 }
 
         workspace = st.session_state[state_key]["workspace"]
         sentiment_model = st.session_state[state_key]["sentiment"]
+        tokenized_corpus = st.session_state[state_key]["tokenized_corpus"]
+        metrics = st.session_state[state_key].get("metrics", {})
 
         # Dashboard Tabs
         tab1, tab2, tab3 = st.tabs(["📊 Sentiment & Keywords", "🌀 Word Embedding Space", "🔍 Live Text Analyzer"])
 
         with tab1:
             render_section_title("Feedback Overview & Ratings")
+
+            # KPI Cards for feedback stats
+            col_kpi1, col_kpi2, col_kpi3 = st.columns(3)
+            with col_kpi1:
+                if rating_col != "rating_dummy":
+                    avg_rating = df_sample[rating_col].mean()
+                    render_kpi_card("Average Rating", f"{avg_rating:.2f} ★", "Out of 5 stars", "up")
+                else:
+                    render_kpi_card("Average Rating", "N/A", "No rating column", "up")
+            with col_kpi2:
+                word_counts = df_sample[text_col].astype(str).apply(lambda x: len(x.split()))
+                avg_word_count = word_counts.mean()
+                render_kpi_card("Average Review Length", f"{avg_word_count:.1f} words", "Word Count per Review", "up")
+            with col_kpi3:
+                total_reviews = len(df_sample)
+                render_kpi_card("Total Analyzed Reviews", f"{total_reviews}", "Sample Size", "up")
+            
+            st.markdown("")
 
             # Review scores plot if ratings are present
             col_plt1, col_plt2 = st.columns(2)
@@ -147,31 +192,54 @@ def render() -> None:
                     st.error("Failed to render Word Cloud widget.")
 
             st.markdown("")
-            render_section_title("Top Keywords — TF-IDF Importance")
-            try:
-                # Get vocab terms and scores
-                features = workspace.tfidf_vectorizer.get_feature_names_out()
-                tfidf_matrix = workspace.tfidf_vectorizer.transform(corpus).toarray()
-                mean_scores = np.mean(tfidf_matrix, axis=0)
+            col_plt3, col_plt4 = st.columns(2)
+            
+            with col_plt3:
+                render_section_title("Distribution of Review Word Counts")
+                try:
+                    word_counts_df = pd.DataFrame({"Word Count": word_counts})
+                    fig_wc = px.histogram(
+                        word_counts_df,
+                        x="Word Count",
+                        color_discrete_sequence=[CHART_SECONDARY]
+                    )
+                    chart_layout = get_chart_layout()
+                    chart_layout.update(xaxis_title="Word Count per Review", yaxis_title="Number of Reviews")
+                    fig_wc.update_layout(**chart_layout)
+                    st.plotly_chart(fig_wc, use_container_width=True)
+                except Exception as wc_ex:
+                    logger.error(f"Failed Word Count Distribution display: {str(wc_ex)}")
+                    st.error("Could not calculate Review Word Count distribution.")
 
-                # Sorted list of pairs
-                keyword_importance = sorted(zip(features, mean_scores), key=lambda x: x[1], reverse=True)[:15]
-                df_keywords = pd.DataFrame(keyword_importance, columns=["Keyword", "TF-IDF Weight"])
+            with col_plt4:
+                render_section_title("Sentiment & Keywords")
+                # Show embedding metrics if available
+                if metrics:
+                    st.markdown(f"**Embeddings:** {metrics.get('reviews_processed', 0)} reviews processed, vocab size {metrics.get('vocab_size', 0)}, dimension {metrics.get('embedding_dim', 100)}")
+                try:
+                    # Get vocab terms and scores
+                    features = workspace.tfidf_vectorizer.get_feature_names_out()
+                    tfidf_matrix = workspace.tfidf_vectorizer.transform(corpus).toarray()
+                    mean_scores = np.mean(tfidf_matrix, axis=0)
 
-                fig_keys = px.bar(
-                    df_keywords,
-                    x="TF-IDF Weight",
-                    y="Keyword",
-                    orientation='h',
-                    color="TF-IDF Weight",
-                    color_continuous_scale="RdPu"
-                )
-                chart_layout = get_chart_layout()
-                fig_keys.update_layout(**chart_layout)
-                st.plotly_chart(fig_keys, use_container_width=True)
-            except Exception as tf_ex:
-                logger.error(f"Failed TF-IDF importance display: {str(tf_ex)}")
-                st.error("Could not calculate TF-IDF keyword weights.")
+                    # Sorted list of pairs
+                    keyword_importance = sorted(zip(features, mean_scores), key=lambda x: x[1], reverse=True)[:15]
+                    df_keywords = pd.DataFrame(keyword_importance, columns=["Keyword", "TF-IDF Weight"])
+
+                    fig_keys = px.bar(
+                        df_keywords,
+                        x="TF-IDF Weight",
+                        y="Keyword",
+                        orientation='h',
+                        color="TF-IDF Weight",
+                        color_continuous_scale="RdPu"
+                    )
+                    chart_layout = get_chart_layout()
+                    fig_keys.update_layout(**chart_layout)
+                    st.plotly_chart(fig_keys, use_container_width=True)
+                except Exception as tf_ex:
+                    logger.error(f"Failed TF-IDF importance display: {str(tf_ex)}")
+                    st.error("Could not calculate TF-IDF keyword weights.")
 
         with tab2:
             render_section_title("Word Co-occurrence & Embedding Projection")
@@ -231,7 +299,12 @@ def render() -> None:
                     df_sims = pd.DataFrame(sims, columns=["Similar Word", "Cosine Similarity"])
                     st.dataframe(df_sims, use_container_width=True)
                 else:
-                    st.info(f"The word '{search_word}' was not found in the vocabulary.")
+                    # OOV suggestions
+                    suggestions = workspace.get_oov_suggestions(search_word, n=3)
+                    if suggestions:
+                        st.info(f"The word '{search_word}' was not found. Did you mean: {', '.join(suggestions)}?")
+                    else:
+                        st.info(f"The word '{search_word}' was not found in the vocabulary and no close matches were identified.")
 
         with tab3:
             render_section_title("Live Text & Feedback Analyzer")
@@ -244,7 +317,11 @@ def render() -> None:
                 "Customer Review text:",
                 "I bought this charger from Amazon in New York yesterday and it broke after two hours! Very disappointed."
             )
-
+            # Recompute embeddings option
+            if st.sidebar.checkbox("Recompute embeddings", value=False):
+                if state_key in st.session_state:
+                    del st.session_state[state_key]
+                st.experimental_rerun()
             if st.button("🔬 Execute NLP Pipeline"):
                 if user_text.strip():
                     # 1. Preprocessing & Tokens
@@ -261,12 +338,14 @@ def render() -> None:
 
                     render_section_title("NLP Pipeline Outputs")
 
-                    # KPIs for sentiment
-                    col_s1, col_s2 = st.columns(2)
+                    # KPIs for sentiment and length
+                    col_s1, col_s2, col_s3 = st.columns(3)
                     with col_s1:
                         render_kpi_card("Predicted Sentiment", sent["label"], f"Score: {sent['score']:.4f}", "up" if sent["label"] == "Positive" else "down")
                     with col_s2:
                         render_kpi_card("Confidence Probability", f"{sent['confidence']*100:.2f}%", "Prediction Trust", "up")
+                    with col_s3:
+                        render_kpi_card("Review Word Count", f"{len(user_text.split())} words", "Raw Input Length", "up")
 
                     # Details
                     render_section_title("POS Tagging & Preprocessing")
