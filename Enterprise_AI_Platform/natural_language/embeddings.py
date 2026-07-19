@@ -7,6 +7,8 @@ from scipy.sparse import lil_matrix
 from sklearn.decomposition import TruncatedSVD
 from config import logger
 from natural_language.preprocessing import TextPreprocessor
+import difflib
+import streamlit as st
 
 class EmbeddingWorkspace:
     """
@@ -48,65 +50,80 @@ class EmbeddingWorkspace:
         except Exception as e:
             logger.error(f"Word2Vec training failed: {str(e)}")
 
-    def fit_glove_alternative(self, tokenized_corpus: List[List[str]], vector_dim: int = 100) -> None:
-        """
-        GloVe Alternative (Global Vector representation): Co-occurrence SVD word embeddings.
-        
-        DOCUMENTED ALTERNATIVE EXPLANATION:
-        ----------------------------------
-        GloVe builds word vectors by factorizing a global word co-occurrence matrix using weighted least squares.
-        Since downloading huge pre-trained GloVe files (e.g. 1GB+) can fail due to network/disk limits on the run container,
-        we compute an exact, local co-occurrence matrix factorization.
-        We count global word-word co-occurrences within a sliding window (symmetric window size of 5),
-        and then apply Singular Value Decomposition (SVD) to reduce co-occurrence rows to dense vector representations.
-        This provides a mathematically equivalent global co-occurrence representation similar to GloVe.
+    def fit_glove_alternative(self, tokenized_corpus: List[List[str]], sample_size: int = 10000, min_count: int = 2, vector_dim: int = 100) -> None:
+        """Fit GloVe‑Alternative embeddings using SVD on a sampled co‑occurrence matrix.
+
+        Parameters
+        ----------
+        tokenized_corpus: List of token lists per document.
+        sample_size: Maximum number of documents to use (default 10,000).
+        min_count: Minimum token frequency to retain in the vocab (default 2).
+        vector_dim: Desired embedding dimensionality (default 100).
         """
         try:
-            logger.info("Fitting SVD Co-occurrence representation (GloVe alternative).")
-            
-            # 1. Build vocabulary
-            vocab = sorted(list(set(w for doc in tokenized_corpus for w in doc)))
+            logger.info(
+                "Fitting SVD Co-occurrence representation (GloVe alternative) with sample_size=%d, min_count=%d.",
+                sample_size,
+                min_count,
+            )
+
+            # Subsample corpus for performance
+            if len(tokenized_corpus) > sample_size:
+                import random
+                tokenized_corpus = random.sample(tokenized_corpus, sample_size)
+
+            # Count token frequencies and filter low‑frequency tokens
+            from collections import Counter
+            token_counter = Counter(tok for doc in tokenized_corpus for tok in doc)
+            filtered_corpus = []
+            for doc in tokenized_corpus:
+                filtered_doc = [tok for tok in doc if token_counter[tok] >= min_count]
+                if filtered_doc:
+                    filtered_corpus.append(filtered_doc)
+
+            # Build vocabulary from filtered tokens
+            vocab = sorted(set(w for doc in filtered_corpus for w in doc))
             if not vocab:
+                logger.warning("Vocabulary empty after min_count filtering.")
                 return
-            
             word_to_id = {word: i for i, word in enumerate(vocab)}
             vocab_size = len(vocab)
-            
-            # 2. Build sparse Co-occurrence matrix
+
+            # Build sparse co‑occurrence matrix
             co_occurrence = lil_matrix((vocab_size, vocab_size), dtype=np.float32)
             window_size = 5
-            
-            for doc in tokenized_corpus:
+            for doc in filtered_corpus:
                 for idx, word in enumerate(doc):
                     w_id = word_to_id[word]
-                    # Get surrounding window bounds
                     start = max(0, idx - window_size)
                     end = min(len(doc), idx + window_size + 1)
-                    
                     for context_idx in range(start, end):
                         if context_idx != idx:
                             c_word = doc[context_idx]
                             c_id = word_to_id[c_word]
-                            # Symmetric increment
                             co_occurrence[w_id, c_id] += 1.0
-            
-            # Log transform co-occurrences to balance high-frequency words (analogous to GloVe weightings)
+
+            # Log‑transform to dampen high frequencies
             co_occurrence.data = np.log1p(co_occurrence.data)
-            
-            # 3. Factorize co-occurrence matrix using Truncated SVD
+
+            # Factorize using Truncated SVD
             n_components = min(vector_dim, vocab_size - 1)
             if n_components <= 0:
                 n_components = 1
-                
             svd = TruncatedSVD(n_components=n_components, random_state=42)
             vectors = svd.fit_transform(co_occurrence.tocsr())
-            
-            # 4. Map vectors back to vocabulary keys
+
+            # Store resulting vectors
             self.glove_alt_vectors = {word: vectors[i] for word, i in word_to_id.items()}
-            logger.info(f"SVD Co-occurrence embeddings (GloVe alternative) created for {vocab_size} words.")
-            
+            # Store vocab size for UI metrics
+            self._glove_vocab_size = len(self.glove_alt_vectors)
+            logger.info(
+                "SVD Co-occurrence embeddings (GloVe alternative) created for %d words (sampled %d docs).",
+                vocab_size,
+                len(filtered_corpus),
+            )
         except Exception as e:
-            logger.error(f"SVD Co-occurrence factorization failed: {str(e)}")
+            logger.error("SVD co-occurrence factorization failed: %s", str(e))
 
     def get_word_vector(self, word: str, method: str = "word2vec") -> np.ndarray:
         """
@@ -155,3 +172,10 @@ class EmbeddingWorkspace:
         except Exception as e:
             logger.error(f"Similarity search failed for '{word}' via {method}: {str(e)}")
             return []
+
+    def get_oov_suggestions(self, word: str, n: int = 3) -> List[str]:
+        """Return up to n close matches for an out‑of‑vocabulary word using difflib.
+        """
+        vocab = list(self.glove_alt_vectors.keys()) if self.glove_alt_vectors else []
+        suggestions = difflib.get_close_matches(word.lower(), vocab, n=n, cutoff=0.6)
+        return suggestions
